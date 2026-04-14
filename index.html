@@ -115,10 +115,17 @@
         </div>
         <div class="seletor">
           <label for="inimigo-1">Selecione o inimigo</label>
-          <select name="inimigo-1" id="inimigo-1">
-            <option value="" selected disabled>Selecione um inimigo</option>
-            <option value="Goblin">Goblin</option>
-          </select>
+          <input
+            type="text"
+            id="inimigo-1"
+            list="lista-monstros"
+            placeholder="Digite ou selecione..."
+          />
+          <datalist id="lista-monstros"></datalist>
+          <p>
+            Inimigos na fila: <span id="lista-inimigos-display">Nenhum</span>
+          </p>
+          <div id="inimigos-selecionados"></div>
         </div>
         <div class="seletor">
           <label for="nivel">Nível do grupo</label>
@@ -257,71 +264,155 @@
     </style>
     <script type="module">
       import fichas from "./fichas.js";
+
       const imagens = document.querySelector(".imagens");
       const simular = document.querySelector(".simular");
       const logs = document.querySelector(".logs");
-      const aliado = document.querySelector("#aliado-1");
-      const inimigo = document.querySelector("#inimigo-1");
-      const imgAliado = document.querySelector(".img-aliado");
+      const datalist = document.querySelector("#lista-monstros");
+      const displayInimigos = document.querySelector("#lista-inimigos-display");
+      const inimigoInput = document.querySelector("#inimigo-1");
+
+      const aliadosSelects = [
+        document.querySelector("#aliado-1"),
+        document.querySelector("#aliado-2"),
+        document.querySelector("#aliado-3"),
+        document.querySelector("#aliado-4"),
+      ];
+
       const imgInimigo = document.querySelector(".img-inimigo");
       const esperar = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-      aliado.addEventListener("change", (ev) => {
-        imgAliado.src = `${aliado.value}.jpeg`;
+
+      let monstrosNoCombate = [];
+
+      fichas
+        .filter((f) => f.tipo === "Monstro")
+        .forEach((ficha) => {
+          const option = document.createElement("option");
+          option.value = ficha.nome;
+          datalist.appendChild(option);
+        });
+
+      inimigoInput.addEventListener("input", (e) => {
+        const valor = e.target.value;
+        const selecionadoViaClick = fichas.find(
+          (f) => f.nome === valor && f.tipo === "Monstro",
+        );
+
+        if (selecionadoViaClick) {
+          monstrosNoCombate.push({ ...selecionadoViaClick });
+          atualizarListaVisual();
+          imgInimigo.src = `${selecionadoViaClick.nome}.jpeg`;
+          e.target.value = "";
+          return;
+        }
+
+        if (valor.includes(",")) {
+          const nomeDigitado = valor.replace(",", "").trim().toLowerCase();
+          const fichaReal = fichas.find(
+            (f) =>
+              f.nome.toLowerCase() === nomeDigitado && f.tipo === "Monstro",
+          );
+
+          if (fichaReal) {
+            monstrosNoCombate.push({ ...fichaReal });
+            atualizarListaVisual();
+            imgInimigo.src = `${fichaReal.nome}.jpeg`;
+          }
+          e.target.value = "";
+        }
       });
+
+      function atualizarListaVisual() {
+        if (displayInimigos) {
+          displayInimigos.textContent =
+            monstrosNoCombate.length > 0
+              ? monstrosNoCombate.map((m) => m.nome).join(", ")
+              : "Nenhum";
+        }
+      }
+
       simular.addEventListener("click", async () => {
-        if (aliado.value !== "" && inimigo.value !== "") {
-          const fichaAliado = fichas.find((f) => f.nome === aliado.value);
-          const fichaInimigo = fichas.find((f) => f.nome === inimigo.value);
-          let vidaAliado = fichaAliado.vida;
-          let vidaInimigo = fichaInimigo.vida;
+        const aliadosAtivos = aliadosSelects
+          .map((s) => fichas.find((f) => f.nome === s.value))
+          .filter((f) => f !== undefined)
+          .map((f) => ({ ...f, vidaAtual: f.vida }));
+
+        const inimigosAtivos = monstrosNoCombate.map((m) => ({
+          ...m,
+          vidaAtual: m.vida,
+        }));
+
+        if (aliadosAtivos.length > 0 && inimigosAtivos.length > 0) {
+          logs.innerHTML = `<p><strong>O COURO VAI COMER!</strong></p>`;
+
           imagens.classList.add("aproximando");
           await esperar(800);
           imagens.classList.remove("aproximando");
           imagens.classList.add("brigando");
-          const iniAliado =
-            Math.floor(Math.random() * 20) + 1 + fichaAliado.iniciativa;
-          const iniInimigo =
-            Math.floor(Math.random() * 20) + 1 + fichaInimigo.iniciativa;
-          logs.innerHTML = `<p>Rolando iniciativa...</p>`;
-          await esperar(1800);
-          logs.innerHTML += `<p>${fichaAliado.nome}: ${iniAliado} | ${fichaInimigo.nome}: ${iniInimigo}</p>`;
-          await esperar(1800);
-          logs.innerHTML += `<p>Iniciando batalha... ${fichaAliado.nome} vs ${fichaInimigo.nome}!</p>`;
-          await esperar(1800);
-          let turno = iniAliado >= iniInimigo ? "aliado" : "inimigo";
-          while (vidaAliado > 0 && vidaInimigo > 0) {
-            const atacante = turno === "aliado" ? fichaAliado : fichaInimigo;
-            const defensor = turno === "aliado" ? fichaInimigo : fichaAliado;
-            const golpe =
-              atacante.golpes[
-                Math.floor(Math.random() * atacante.golpes.length)
-              ];
-            const rolagem = Math.floor(Math.random() * 20) + 1;
-            const totalAtaque = rolagem + atacante.ataque;
-            logs.innerHTML += `<p>${atacante.nome} usa ${golpe.nome}... d20 (${rolagem}) + ${atacante.ataque} = ${totalAtaque}</p>`;
-            await esperar(1800);
-            if (rolagem === 20) {
-              const dano = golpe.dano * 2;
-              if (turno === "aliado") vidaInimigo -= dano;
-              else vidaAliado -= dano;
-              logs.innerHTML += `<p>CRÍTICO! ${defensor.nome} toma ${dano} de dano!</p>`;
-            } else if (rolagem === 1) {
-              logs.innerHTML += `<p>Falha crítica! ${atacante.nome} errou feio!</p>`;
-            } else if (totalAtaque >= defensor.CA) {
-              const dano = golpe.dano;
-              if (turno === "aliado") vidaInimigo -= dano;
-              else vidaAliado -= dano;
-              logs.innerHTML += `<p>Acertou! ${defensor.nome} toma ${dano} de dano!</p>`;
-            } else {
-              logs.innerHTML += `<p>Errou! Não passou da CA ${defensor.CA}.</p>`;
+
+          const iniAliados = Math.floor(Math.random() * 20) + 1;
+          const iniInimigos = Math.floor(Math.random() * 20) + 1;
+
+          logs.innerHTML += `<p>Iniciativa Aliada: ${iniAliados} | Iniciativa Horda: ${iniInimigos}</p>`;
+          await esperar(1000);
+
+          let rodada = 1;
+          while (
+            aliadosAtivos.some((a) => a.vidaAtual > 0) &&
+            inimigosAtivos.some((i) => i.vidaAtual > 0)
+          ) {
+            logs.innerHTML += `<p>--- RODADA ${rodada} ---</p>`;
+
+            const ordemTurnos =
+              iniAliados >= iniInimigos
+                ? ["aliado", "inimigo"]
+                : ["inimigo", "aliado"];
+
+            for (const turno of ordemTurnos) {
+              const atacantes =
+                turno === "aliado" ? aliadosAtivos : inimigosAtivos;
+              const defensores =
+                turno === "aliado" ? inimigosAtivos : aliadosAtivos;
+
+              for (const atacante of atacantes) {
+                if (atacante.vidaAtual <= 0) continue;
+
+                const alvosVivos = defensores.filter((d) => d.vidaAtual > 0);
+                if (alvosVivos.length === 0) break;
+
+                const alvo =
+                  alvosVivos[Math.floor(Math.random() * alvosVivos.length)];
+                const golpe =
+                  atacante.golpes[
+                    Math.floor(Math.random() * atacante.golpes.length)
+                  ];
+                const rolagem = Math.floor(Math.random() * 20) + 1;
+                const totalAtaque = rolagem + atacante.ataque;
+
+                logs.innerHTML += `<p>${atacante.nome} ataca ${alvo.nome} com ${golpe.nome}...</p>`;
+                await esperar(1000);
+
+                if (rolagem === 20 || (rolagem > 1 && totalAtaque >= alvo.CA)) {
+                  const dano = rolagem === 20 ? golpe.dano * 2 : golpe.dano;
+                  alvo.vidaAtual -= dano;
+                  logs.innerHTML += `<p>${rolagem === 20 ? "CRÍTICO! " : ""}Acertou! ${alvo.nome} sofre ${dano} de dano! (Restam ${Math.max(0, alvo.vidaAtual)} HP)</p>`;
+                  if (alvo.vidaAtual <= 0)
+                    logs.innerHTML += `<p><strong>${alvo.nome} MORREU!</strong></p>`;
+                } else if (rolagem === 1) {
+                  logs.innerHTML += `<p>ERRO CRÍTICO de ${atacante.nome}!</p>`;
+                } else {
+                  logs.innerHTML += `<p>Errou! (Total ${totalAtaque} vs CA ${alvo.CA})</p>`;
+                }
+                await esperar(800);
+              }
             }
-            await esperar(1800);
-            turno = turno === "aliado" ? "inimigo" : "aliado";
+            rodada++;
+            if (rodada > 50) break;
           }
-          const vencedor =
-            vidaAliado > 0 ? fichaAliado.nome : fichaInimigo.nome;
-          logs.innerHTML += `<p><strong>${vencedor} vence!</strong></p>`;
+
           imagens.classList.remove("brigando");
+          const vitoriaAliada = aliadosAtivos.some((a) => a.vidaAtual > 0);
+          logs.innerHTML += `<h2>${vitoriaAliada ? "OS HERÓIS VENCERAM!" : "A HORDA DIZIMOU TUDO!"}</h2>`;
         }
       });
     </script>
